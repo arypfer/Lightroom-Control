@@ -1,0 +1,5 @@
+{
+  "name": "Lightroom Controller Gen",
+  "description": "A configuration tool that uses Gemini to generate a custom Python script for controlling Adobe Lightroom with a USB game controller.",
+  "requestFramePermissions": []
+}

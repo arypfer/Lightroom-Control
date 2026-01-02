@@ -1,0 +1,93 @@
+name: Build/Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-python:
+    name: Build Python Engine (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install Python dependencies
+        run: |
+          pip install pygame pyautogui pyinstaller
+
+      - name: Build Python Executable
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name engine engine.py
+
+      - name: Upload Python Artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: python-binary-${{ matrix.os }}
+          path: dist/engine*
+
+  build-electron:
+    name: Build Electron App (${{ matrix.os }})
+    needs: build-python
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v3
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Build React App
+        run: npm run build
+
+      - name: Download Python Artifacts
+        uses: actions/download-artifact@v3
+        with:
+          name: python-binary-${{ matrix.os }}
+          path: python_download
+
+      - name: Organize Binaries
+        shell: bash
+        run: |
+          # Create directory structure expected by electron-builder
+          # dist-python/{os}/{arch}/
+          
+          if [ "${{ matrix.os }}" == "windows-latest" ]; then
+            mkdir -p dist-python/win32/x64
+            mv python_download/engine.exe dist-python/win32/x64/engine.exe
+          else
+            mkdir -p dist-python/darwin/x64
+            mv python_download/engine dist-python/darwin/x64/engine
+            chmod +x dist-python/darwin/x64/engine
+          fi
+
+      - name: Build Electron App
+        run: npm run electron:build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: release-${{ matrix.os }}
+          path: release/*.*
